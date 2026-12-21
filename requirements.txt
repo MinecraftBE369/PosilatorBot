@@ -1,0 +1,6 @@
+aiogram
+aiohttp
+sqlalchemy
+dotenv
+google-genai
+aiohttp_socks

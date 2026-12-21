@@ -1,0 +1,44 @@
+# Виртуальные окружения
+.venv/
+venv/
+env/
+ENV/
+
+# Личные заметки, медиа и локальные данные
+info/
+media/
+
+# Кэш и артефакты Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Секреты и конфиги окружения
+.env
+.env.*
+!.env.example
+
+# Локальные базы, логи и временные файлы
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.tmp
+*.bak
+
+# Windows / IDE
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+gemini_chats.json
+
+donate_progress.json
+da_bosh.py
