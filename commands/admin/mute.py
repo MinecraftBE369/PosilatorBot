@@ -7,31 +7,9 @@ from sqlalchemy import func
 from aiogram.utils.markdown import hlink
 
 from config import OWNER_IDS
+from functions import parse_time, get_user_link
 
 router = Router()
-
-
-# Вспомогательная функция для парсинга времени
-def parse_time(time_str: str):
-    units = {
-        'м': 'minutes', 'm': 'minutes',
-        'ч': 'hours', 'h': 'hours',
-        'д': 'days', 'd': 'days',
-        'н': 'weeks', 'w': 'weeks'
-    }
-    match = re.match(r"(\d+)([мчднmhdw]?)", time_str.lower())
-    if not match:
-        return None
-    value, unit = match.groups()
-    unit = units.get(unit, 'minutes') # по дефолту минуты
-    return timedelta(**{unit: int(value)})
-
-# --- ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ ДЛЯ КРАСИВЫХ ССЫЛОК ---
-def get_user_link(user_model: Member):
-    name = user_model.nick if user_model.nick else user_model.first_name
-    if user_model.username:
-        return hlink(name, f"https://t.me/{user_model.username}")
-    return hlink(name, f"tg://user?id={user_model.user_id}")
 
 # --- КОМАНДА: МУТ ---
 @router.message(F.text.lower().startswith("pмут"))

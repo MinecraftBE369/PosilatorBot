@@ -7,7 +7,7 @@ from aiogram.types import Message, ReplyParameters
 from config import PHRASES_HARD, PHRASES_LITE, PHRASES_ULTRA_HARD
 from data.database import Session, Member, ChatMember
 from sqlalchemy.sql import func
-from functions import is_protected
+# from functions import is_protected
 
 
 router = Router()
@@ -200,40 +200,34 @@ async def cmd_posuda(message: Message):
 @router.message(F.text.lower() == "повеситься")
 async def cmd_povsitsa(message: Message):
     username = message.from_user.username
-    if is_protected(message):
-        await message.reply("Тиха блять, рано тебе еще вешаться!")
-    else:
-        msg = await message.reply(f"@{username}, Ну ты сам выбрал(а) такой путь...")
-        await asyncio.sleep(1.5)
-        await msg.edit_text("*сходил на кухню и взял стул* Держи стул, ща принесу остальное...")
-        await asyncio.sleep(2)
-        await msg.edit_text("*сходил в ванну и взял мыло, по пути зашел вкладовку и взял веревку* Держи остальное сам организуешь, но прежде чем это делать, всё же хорошо подмай")
-        await asyncio.sleep(2)
-        await msg.edit_text("В мыслях: «не ну а хули терять, я никому не нужен(а)..» *все приготовил(а), надел(а) петлю и повесился(лась)*")
-        await asyncio.sleep(2)
-        await msg.edit_text("Ну вот и все..")
-        await asyncio.sleep(1.5)
-        await msg.edit_text("Не плохая история вышла...")
-        await asyncio.sleep(2.5)
-        await msg.edit_text(f"@{username} Повесился(лась) ну и.. умер(ла)..")
+
+    msg = await message.reply(f"@{username}, Ну ты сам выбрал(а) такой путь...")
+    await asyncio.sleep(1.5)
+    await msg.edit_text("*сходил на кухню и взял стул* Держи стул, ща принесу остальное...")
+    await asyncio.sleep(2)
+    await msg.edit_text("*сходил в ванну и взял мыло, по пути зашел вкладовку и взял веревку* Держи остальное сам организуешь, но прежде чем это делать, всё же хорошо подмай")
+    await asyncio.sleep(2)
+    await msg.edit_text("В мыслях: «не ну а хули терять, я никому не нужен(а)..» *все приготовил(а), надел(а) петлю и повесился(лась)*")
+    await asyncio.sleep(2)
+    await msg.edit_text("Ну вот и все..")
+    await asyncio.sleep(1.5)
+    await msg.edit_text("Не плохая история вышла...")
+    await asyncio.sleep(2.5)
+    await msg.edit_text(f"@{username} Повесился(лась) ну и.. умер(ла)..")
 
 @router.message(F.text.lower() == "застрелиться")
 async def cmd_zastrel(message: Message):
     username = message.from_user.username
-    if is_protected(message):
-        await message.reply(f"@{username} рано тебе еще..")
-    else:
-        msg = await message.reply(f"@{username} застрелился.. 🔫")
-        await asyncio.sleep(2)
-        await msg.edit_text(f"мдааа, пиздец... @{username} застрелился.. Ну, помянем, хули..")
+
+    msg = await message.reply(f"@{username} застрелился.. 🔫")
+    await asyncio.sleep(2)
+    await msg.edit_text(f"мдааа, пиздец... @{username} застрелился.. Ну, помянем, хули..")
 
 @router.message(F.text.lower() == "сгореть")
 async def cmd_sgoret(message: Message):
     username = message.from_user.username
-    if is_protected(message):
-        await message.reply(f"@{username} рано тебе еще..")
-    else:
-        await message.reply(f"@{username} сжёг себя до тла.. 🔥")
+
+    await message.reply(f"@{username} сжёг себя до тла.. 🔥")
 
 @router.message(F.text.lower() == "докснуть")
 async def cmd_docx(message: Message):
@@ -255,33 +249,24 @@ async def cmd_docx(message: Message):
 
 @router.message(F.text.lower() == "отравиться")
 async def cdm_otrava(message: Message):
-    if is_protected(message):
-        await message.reply(f"@{message.from_user.username} не стоит.. Рано еще")
-    else:
-        msg = await message.reply(f"@{message.from_user.username} взял(а) отраву и выпил(а)..")
-        await asyncio.sleep(2)
-        await msg.edit_text(f"2 секунды... Раздался грохот.. @{message.from_user.username} отравил(а) себя..")
+    msg = await message.reply(f"@{message.from_user.username} взял(а) отраву и выпил(а)..")
+    await asyncio.sleep(2)
+    await msg.edit_text(f"2 секунды... Раздался грохот.. @{message.from_user.username} отравил(а) себя..")
 
 @router.message(F.text.lower() == "вскрыться")
 async def cmd_vskritie(message: Message):
-    if is_protected(message):
-        await message.reply(f"@{message.from_user.username} рано тебе еще..")
-    else:
-        msg = await message.reply(f"@{message.from_user.username} достал(а) нож, приложил(а) к руке..")
-        await asyncio.sleep(2)
-        await msg.edit_text(f"@{message.from_user.username} 2 секунды собрался(лась) с мыслями..")
-        await asyncio.sleep(2)
-        await msg.edit_text(f"Еще 2 секунды и @{message.from_user.username} вскрылся(лась).. 🩸🔪")
+    msg = await message.reply(f"@{message.from_user.username} достал(а) нож, приложил(а) к руке..")
+    await asyncio.sleep(2)
+    await msg.edit_text(f"@{message.from_user.username} 2 секунды собрался(лась) с мыслями..")
+    await asyncio.sleep(2)
+    await msg.edit_text(f"Еще 2 секунды и @{message.from_user.username} вскрылся(лась).. 🩸🔪")
 
 @router.message(F.text.lower() == "накуриться")
 async def cmd_nakuritsa(message: Message):
-    if is_protected(message):
-        await message.reply("Рано тебе еще накуриваться до смерти..")
-    else:
-        await message.reply(f"@{message.from_user.username} взял(а) пачку сигарет и начал(а) курить..")
-        await message.answer_animation(animation="CgACAgIAAyEFAAMBBP-ZRwACGtVqcfTc0XYGEdUILNx464mBgcihhQACfGgAApkNMEq_DFlfloovtz0E")
-        await asyncio.sleep(2)
-        await message.reply(f"Спустя 20 минут @{message.from_user.username} выкрил всю пачку и спустя время упал на пол и умер...")
+    await message.reply(f"@{message.from_user.username} взял(а) пачку сигарет и начал(а) курить..")
+    await message.answer_animation(animation="CgACAgIAAyEFAAMBBP-ZRwACGtVqcfTc0XYGEdUILNx464mBgcihhQACfGgAApkNMEq_DFlfloovtz0E")
+    await asyncio.sleep(2)
+    await message.reply(f"Спустя 20 минут @{message.from_user.username} выкрил всю пачку и спустя время упал на пол и умер...")
 
 @router.message(F.dice.emoji == "🎰")
 async def check_slots(message: Message):
@@ -303,9 +288,9 @@ async def cmd_sell(message: Message):
     seller = message.from_user
     target = message.reply_to_message.from_user
 
-    # Защищаем ТОЛЬКО того, на чье сообщение ответили (жертву)
-    if is_protected(message):
-        return await message.reply("Этого пользователя нельзя продать, он под защитой!")
+    # # Защищаем ТОЛЬКО того, на чье сообщение ответили (жертву)
+    # if is_protected(message):
+    #     return await message.reply("Этого пользователя нельзя продать, он под защитой!")
 
     # Формируем красивые имена
     seller_name = f"@{seller.username}" if seller.username else seller.first_name
