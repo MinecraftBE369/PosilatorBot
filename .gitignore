@@ -42,3 +42,12 @@ gemini_chats.json
 
 donate_progress.json
 da_bosh.py
+
+# Папка с бэкапами целиком (включая файлы со скобками и кривыми расширениями)
+/backup/
+backup/
+backup/**
+
+# На всякий случай — сессии и виртуальное окружение
+*.session
+*.session-journal

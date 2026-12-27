@@ -1,14 +1,12 @@
 from config import BOT_TOKEN, GEMINI_KEY, ALLOWED_CHAT_ID
 from aiogram.client.session.aiohttp import AiohttpSession # Добавили импорт для работы с прокси
-from data.database import init_db
+# from data.database import init_db
 import asyncio
 import logging
 import os
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from commands import router as commands_router
-from utils import router as utils_router
-from utils.gemini import setup_gemini
+from cmd import router as commands_router
 from donate.donate import router as dalb_rout
 
 PROXY_URL = "http://127.0.0.1:10809"
@@ -25,17 +23,17 @@ dp = Dispatcher(storage=storage)
 
 # Применяем фильтр: только сообщения из разрешённого чата
 commands_router.message.filter(lambda message: message.chat.id == ALLOWED_CHAT_ID)
-utils_router.message.filter(lambda message: message.chat.id == ALLOWED_CHAT_ID)
+# utils_router.message.filter(lambda message: message.chat.id == ALLOWED_CHAT_ID)
 
 # Регистрируем роутеры
 dp.include_router(dalb_rout)
 dp.include_router(commands_router)
-dp.include_router(utils_router)
+# dp.include_router(utils_router)
 
-setup_gemini(GEMINI_KEY)
+# setup_gemini(GEMINI_KEY)
 
 async def main():
-    init_db()
+    # init_db()
     # Сбрасываем вебхук и удаляем все накопившиеся сообщения/апдейты за время офлайна
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)

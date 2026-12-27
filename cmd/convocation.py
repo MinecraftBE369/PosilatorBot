@@ -5,7 +5,7 @@ from functions import chunk_list
 
 router = Router()
 
-@router.message(F.text.lower().startswith("созыв"))
+@router.message(F.text.lower().startswith("созыв")) # доработать!!! (изменить символы для гипер ссылок, добавить то что нельзя бдет писать в текст причины)
 async def cmd_call_all(message: Message):
     # Извлекаем причину (текст после переноса строки)
     parts = message.text.split("\n", maxsplit=1)
@@ -49,8 +49,4 @@ async def cmd_call_all(message: Message):
         else:
             await message.answer(response_text, parse_mode="HTML")
 
-@router.message(F.text.lower().in_(["бот", "посылатор", "тест", "приём", "прием"]))
-async def test_cmd(message: Message):
-    await message.reply("А чо? А да, тут я, тут...")
-    await message.answer("Всё, иди нахуй, я вроде работаю, если ответил..")
-    await message.answer("Больше трёх букв не вывожу - хуй .!.")
+# совет директоров (все админы от 1-5 звёзд)
