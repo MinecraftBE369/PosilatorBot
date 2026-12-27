@@ -13,6 +13,9 @@ def _parse_ids(env_var: str) -> list[int]:
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_KEY")
 
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN")
+
 # id перманетных админов
 OWNER_IDS = _parse_ids("OWNER_IDS")
 
@@ -21,6 +24,17 @@ ALLOWED_CHAT_ID = int(os.getenv("ALLOWED_CHAT_ID", 0))
 
 tone_mode = "lite"
 wilk_mode = "off"
+
+# === РЕЖИМ РАБОТЫ БОТА ===
+# Буква в конце означает: M - main.py, U - user.py
+#
+# True — бот работает только в ALLOWED_CHAT_ID (продакшен)
+# False — бот работает во всех чатах (разработка/тестирование)
+#
+# Меняет режим в main.py
+STRICT_CHAT_MODE_M = False
+# Меняет режим в user.py
+STRICT_CHAT_MODE_U = True
 
 # --- LITE РЕЖИМ (Нафиг) ---
 PHRASES_LITE = [

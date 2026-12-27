@@ -1,7 +1,8 @@
 from aiogram.types import (
     InlineKeyboardButton,
-    InlineKeyboardMarkup,
+    InlineKeyboardMarkup
 )
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 
 # main_kb = ReplyKeyboardMarkup(
@@ -25,3 +26,11 @@ author_kb = InlineKeyboardMarkup(
         ]
     ]
 )
+
+def rephrase_keyboard(token: str) -> InlineKeyboardMarkup:
+    """Кнопки «Да» и «Нет» под предложением переформулировать запрос."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text="Да", callback_data=f"rephrase_yes:{token}")
+    builder.button(text="Нет", callback_data=f"rephrase_no:{token}")
+    builder.adjust(2)
+    return builder.as_markup()
