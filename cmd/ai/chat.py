@@ -138,7 +138,7 @@ def split_text(text: str, limit: int = MESSAGE_LIMIT) -> list:
 async def send_answer(message: tg_types.Message, text: str):
     for part in split_text(text):
         try:
-            await message.reply(part, parse_mode="HTML")
+            await message.reply(part)
         except TelegramBadRequest:
             # Кривая разметка: отправляем простым текстом
             plain_text = html.unescape(TELEGRAM_TAG_RE.sub("", part))
@@ -192,8 +192,7 @@ async def offer_rephrase(message: tg_types.Message, prompt: str):
         "🚫 Картинку не пропустил фильтр. Нарисовать по безопасной "
         "формулировке?\n\n"
         f"<b>Вариант:</b> {html.escape(ru[:800])}",
-        reply_markup=rephrase_keyboard(token),
-        parse_mode="HTML",
+        reply_markup=rephrase_keyboard(token)
     )
 
 
@@ -286,7 +285,7 @@ async def draw_and_respond(messages: list, prompt: str):
 
 async def report_error(message: tg_types.Message, error: Exception):
     logger.error("Ошибка при ответе ИИ: %s", error, exc_info=error)
-    await message.reply(error_text(error), parse_mode="HTML")
+    await message.reply(error_text(error))
 
 
 async def delete_quietly(message):

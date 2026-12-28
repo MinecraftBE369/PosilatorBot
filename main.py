@@ -1,56 +1,110 @@
-from config import BOT_TOKEN, GEMINI_KEY, ALLOWED_CHAT_ID, STRICT_CHAT_MODE_M
-from aiogram.client.session.aiohttp import AiohttpSession
-from data.database import init_db
 import asyncio
 import logging
 import os
-from aiogram import Bot, Dispatcher
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+
 from cmd import router as commands_router
-
 from cmd.ai.core import setup_gemini
-
-# настройка логирования
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
+from cmd.user import router as user_router
+from config import (
+    ALLOWED_CHAT_ID,
+    BOT_TOKEN,
+    GEMINI_KEY,
+    STRICT_CHAT_MODE_M,
+    STRICT_CHAT_MODE_U,
 )
-
-logger = logging.getLogger(__name__)
+from data.database import init_db
 
 PROXY_URL = "http://127.0.0.1:10809"
 
-# Устанавливаем прокси на уровне всей системы для этого скрипта
-os.environ["HTTP_PROXY"] = PROXY_URL
-os.environ["HTTPS_PROXY"] = PROXY_URL
+logger = logging.getLogger(__name__)
 
-# Создаем сессию с прокси
-session = AiohttpSession(proxy=PROXY_URL)
-bot = Bot(token=BOT_TOKEN, session=session)
-storage = MemoryStorage()
-dp = Dispatcher(storage=storage)
 
-# === ФИЛЬТРАЦИЯ ЧАТОВ ===
-if STRICT_CHAT_MODE_M:
-    commands_router.message.filter(lambda message: message.chat.id == ALLOWED_CHAT_ID)
-    logger.info(f"Строгий режим включен в main.py; Бот слушает только чат: {ALLOWED_CHAT_ID}")
-else:
-    logger.warning("Строгий режим ОТКЛЮЧЕН в main.py; Бот будет слушать сообщения во всех чатах!")
+def setup_logging() -> None:
+    """Настраивает формат и уровень логирования."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
 
-# Регистрируем роутеры
-dp.include_router(commands_router)
 
-setup_gemini(GEMINI_KEY)
+def setup_proxy() -> None:
+    """Задаёт прокси для всех HTTP-запросов этого процесса."""
+    os.environ["HTTP_PROXY"] = PROXY_URL
+    os.environ["HTTPS_PROXY"] = PROXY_URL
 
-async def main():
+
+def create_bot() -> Bot:
+    """Создаёт бота с прокси и настройками по умолчанию."""
+    default_properties = DefaultBotProperties(
+        parse_mode=ParseMode.HTML,
+        link_preview_is_disabled=True,
+    )
+    session = AiohttpSession(proxy=PROXY_URL)
+
+    return Bot(token=BOT_TOKEN, session=session, default=default_properties)
+
+
+def apply_chat_filters() -> None:
+    """Ограничивает роутеры одним чатом, если включён строгий режим."""
+    if STRICT_CHAT_MODE_M:
+        commands_router.message.filter(F.chat.id == ALLOWED_CHAT_ID)
+        logger.warning(
+            "Строгий режим включен. Бот слушает только чат: %s",
+            ALLOWED_CHAT_ID,
+        )
+    else:
+        logger.warning(
+            "Строгий режим отключен. Бот слушает сообщения во всех чатах!"
+        )
+
+    if STRICT_CHAT_MODE_U:
+        user_router.message.filter(F.chat.id == ALLOWED_CHAT_ID)
+        user_router.chat_member.filter(F.chat.id == ALLOWED_CHAT_ID)
+        logger.warning(
+            "Строгий режим включен. Профили создаются только из чата: %s",
+            ALLOWED_CHAT_ID,
+        )
+    else:
+        logger.warning(
+            "Строгий режим отключен. Профили создаются из всех чатов!"
+        )
+
+
+def create_dispatcher() -> Dispatcher:
+    """Создаёт диспетчер, настраивает фильтры и подключает роутеры."""
+    apply_chat_filters()
+
+    dp = Dispatcher(storage=MemoryStorage())
+    dp.include_router(commands_router)
+
+    return dp
+
+
+async def main() -> None:
+    """Инициализирует сервисы и запускает polling."""
+    setup_proxy()
+    setup_gemini(GEMINI_KEY)
     init_db()
-    # Сбрасываем вебхук и удаляем все накопившиеся сообщения/апдейты за время офлайна
+
+    bot = create_bot()
+    dispatcher = create_dispatcher()
+
+    # Удаляем вебхук и апдейты, накопившиеся, пока бот был офлайн
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    await dispatcher.start_polling(bot)
+
 
 if __name__ == "__main__":
+    setup_logging()
+
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        logging.info("Бот остановлен.")
+        logger.info("Бот остановлен.")

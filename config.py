@@ -143,6 +143,3 @@ LEGENDS_DATA = {
     7:  {"name": "reu",      "emoji": "👨‍💻"},
     19: {"name": "dog_fire", "emoji": "🔥"}
 }
-
-MAIN_ADMIN_ID = 8   # ID Энти
-DEVELOPER_ID = 1    # Твой ID (Saury)

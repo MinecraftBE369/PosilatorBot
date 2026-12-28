@@ -12,7 +12,7 @@ from functions import parse_time, get_user_link
 router = Router()
 
 # --- КОМАНДА: МУТ ---
-@router.message(F.text.lower().startswith("pмут"))
+@router.message(F.text.lower().startswith("p!мут"))
 async def cmd_mute(message: Message):
     sender_id = message.from_user.id
     with Session() as session:
@@ -65,7 +65,7 @@ async def cmd_mute(message: Message):
             await message.reply(f"❌ Ошибка: {e}")
 
 # --- КОМАНДА: РАЗМУТ ---
-@router.message(F.text.lower().startswith("unmute"))
+@router.message(F.text.lower().startswith("p!размут"))
 async def cmd_unmute(message: Message):
     sender_id = message.from_user.id
     with Session() as session:

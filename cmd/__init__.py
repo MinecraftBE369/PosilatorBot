@@ -1,15 +1,28 @@
 from aiogram import Router
 
-from .file_id import router as fir
 from .hello import router as hr
-from .ai.handlers import router as ar
+from .file_id import router as fr
+from .ai.handlers import router as ahr
 from .user import router as ur
+from .ban import router as br
+from .mute import router as mr
+from .misc import router as mir
+from .mode import router as mor
+from .fun.actions import router as far
+from .fun.dice import router as fdr
+from .fun.insults import router as fir
+from .fun.misc import router as fmr
 
 router = Router()
 
-router.include_router(fir)
 router.include_router(hr)
-router.include_router(ar)
+router.include_router(fr)
+router.include_router(ahr)
+router.include_router(br)
+router.include_router(mr)
+router.include_router(mir)
+router.include_routers(far, fdr, fir, fmr)
+router.include_router(mor)
 
 # всегда последним
 router.include_router(ur)
