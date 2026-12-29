@@ -12,6 +12,7 @@ from .fun.actions import router as far
 from .fun.dice import router as fdr
 from .fun.insults import router as fir
 from .fun.misc import router as fmr
+from .ranks import router as rr
 
 router = Router()
 
@@ -23,6 +24,7 @@ router.include_router(mr)
 router.include_router(mir)
 router.include_routers(far, fdr, fir, fmr)
 router.include_router(mor)
+router.include_router(rr)
 
 # всегда последним
 router.include_router(ur)

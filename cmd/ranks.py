@@ -1,120 +1,275 @@
+import html
 import re
-from aiogram import Router, F
+
+from aiogram import Router
+from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 from aiogram.utils.markdown import hlink
 from sqlalchemy import func
-from data.database import Session, Member, RankName
+
+from data.database import Member, RankName, Session
+from utils.permissions import (
+    can_manage_ranks,
+    can_manage_target,
+    is_owner,
+)
 
 router = Router()
 
-# Твои ID для мастер-доступа
-OWNER_IDS = [5097709263, 1172550236]
+MIN_STARS = 0
+MAX_STARS = 5
+TITLE_RANK_ID = "должность"
 
-# Дефолтные названия (на случай, если база пустая)
+# Ключи форм в строке темы: и=, р=, д=, т=, мн=
+FORM_KEYS = {
+    "и": "nom",
+    "р": "gen",
+    "д": "dat",
+    "т": "acc",
+    "мн": "plu",
+}
+FORM_RE = re.compile(r"(\w+)=([^;]+)")
+
+STAR_ACTIONS = ("повысить", "понизить", "разжаловать", "назначить")
+
+# Запасные названия, если в базе для ранга ничего нет
 DEFAULT_RANKS = {
     5: {"nom": "⭐️⭐️⭐️⭐️⭐️ Создатель", "plu": "⭐️⭐️⭐️⭐️⭐️ Создатели"},
     4: {"nom": "⭐️⭐️⭐️⭐️ Старший админ", "plu": "⭐️⭐️⭐️⭐️ Старшие админы"},
     3: {"nom": "⭐️⭐️⭐️ Младший админ", "plu": "⭐️⭐️⭐️ Младшие админы"},
     2: {"nom": "⭐️⭐️ Старший модератор", "plu": "⭐️⭐️ Старшие модераторы"},
     1: {"nom": "⭐️ Младший модератор", "plu": "⭐️ Младшие модераторы"},
-    0: {"nom": "Простой участник", "plu": "Простые участники"}
+    0: {"nom": "Простой участник", "plu": "Простые участники"},
 }
 
-ADMIN_ACTIONS = ["pповысить", "pпонизить", "pразжаловать", "pназначить"]
 
-# --- 1. УПРАВЛЕНИЕ ЗВЕЗДАМИ ---
-@router.message(F.text.lower().split()[0].in_(ADMIN_ACTIONS))
-async def manage_stars(message: Message):
-    sender_id = message.from_user.id
+# --- 1. УПРАВЛЕНИЕ ЗВЁЗДАМИ ---
+
+def find_target(session, message: Message, tokens: list[str]):
+    """Ищет цель команды: ответ на сообщение или @юзернейм.
+
+    Возвращает кортеж (user_id, число из команды, текст ошибки).
+    """
+    value = next((int(t) for t in tokens if t.isdigit()), None)
+
+    if message.reply_to_message:
+        return message.reply_to_message.from_user.id, value, None
+
+    username = next(
+        (t[1:] for t in tokens if t.startswith("@") and len(t) > 1),
+        None,
+    )
+    if username is None:
+        return None, value, "Ответь на сообщение или тегни @юзернейм."
+
+    member = (
+        session.query(Member)
+        .filter(func.lower(Member.username) == username.lower())
+        .first()
+    )
+    if member is None:
+        return None, value, f"@{username} нет в моей базе."
+
+    return member.user_id, value, None
+
+
+def calc_stars(action: str, current: int, value: int | None) -> int | None:
+    """Считает новое количество звёзд. None — значение некорректно."""
+    if action == "разжаловать":
+        return MIN_STARS
+
+    if action == "назначить":
+        if value is None or not MIN_STARS <= value <= MAX_STARS:
+            return None
+        return value
+
+    step = 1 if value is None else value
+    delta = step if action == "повысить" else -step
+    return max(MIN_STARS, min(MAX_STARS, current + delta))
+
+
+@router.message(Command(*STAR_ACTIONS, prefix=";", ignore_case=True))
+async def manage_stars(message: Message, command: CommandObject) -> None:
+    actor_id = message.from_user.id
+    action = command.command.lower()
+    tokens = (command.args or "").split()
+
     with Session() as session:
-        admin = session.query(Member).filter_by(user_id=sender_id).first()
-        is_owner = sender_id in OWNER_IDS
-        
-        if not is_owner and (not admin or admin.stars < 5):
-            return await message.reply("У тебя маловато звёзд для управления правами! ⭐")
+        if not can_manage_ranks(session, actor_id):
+            await message.reply(
+                "У тебя маловато звёзд для управления правами! ⭐"
+            )
+            return
 
-        parts = message.text.lower().split()
-        action, target_user_id, change_value = parts[0], None, None
+        target_id, value, error = find_target(session, message, tokens)
+        if error:
+            await message.reply(error)
+            return
 
-        if message.reply_to_message:
-            target_user_id = message.reply_to_message.from_user.id
-            if len(parts) > 1 and parts[1].isdigit(): change_value = int(parts[1])
-        else:
-            username = next((p.replace("@", "") for p in parts if p.startswith("@")), None)
-            if not username: return await message.reply("Ответь на сообщение или тегни @юз")
-            db_target = session.query(Member).filter(func.lower(Member.username) == username.lower()).first()
-            if not db_target: return await message.reply(f"Челика @{username} нет в моей базе!")
-            target_user_id = db_target.user_id
-            for p in parts[1:]:
-                if p.isdigit(): change_value = int(p); break
+        if target_id == actor_id and not is_owner(actor_id):
+            await message.reply("Себе звёзды менять нельзя.")
+            return
 
-        user = session.query(Member).filter_by(user_id=target_user_id).first()
-        if not user: return await message.reply("Пользователь не найден.")
+        if not can_manage_target(session, actor_id, target_id):
+            await message.reply("Этот участник тебе не по рангу.")
+            return
 
-        if action == "разжаловать": user.stars = 0
-        elif action == "назначить" and change_value is not None: user.stars = change_value
-        elif action == "повысить": user.stars += (change_value if change_value else 1)
-        elif action == "понизить": user.stars -= (change_value if change_value else 1)
+        target = session.query(Member).filter_by(user_id=target_id).first()
+        if target is None:
+            await message.reply("Пользователь не найден.")
+            return
 
-        user.stars = max(0, min(5, user.stars))
+        new_stars = calc_stars(action, target.stars, value)
+        if new_stars is None:
+            await message.reply(
+                f"Укажи число от {MIN_STARS} до {MAX_STARS}, "
+                f"например: ;{action} 3"
+            )
+            return
+
+        target.stars = new_stars
         session.commit()
-        name = user.nick if user.nick else user.first_name
-        await message.reply(f"📈 <b>{name}</b>\nТеперь звезд: {user.stars}/5 ⭐", parse_mode="HTML")
+        name = target.nick or target.first_name
+
+    await message.reply(
+        f"📈 <b>{name}</b>\nТеперь звёзд: {new_stars}/{MAX_STARS} ⭐"
+    )
+
 
 # --- 2. НАСТРОЙКА ТЕМ (ПАДЕЖЕЙ) ---
-@router.message(F.text.lower().startswith("!pмодераторы названия"))
-async def setup_custom_ranks(message: Message):
-    if message.from_user.id not in OWNER_IDS: return
-    lines = message.text.split('\n')[1:]
+
+def parse_rank_line(line: str) -> tuple[str, dict[str, str]]:
+    """Разбирает строку вида: `1 и=...;р=...;мн=...`.
+
+    Возвращает id ранга и словарь {поле_модели: значение}.
+    """
+    rank_id, _, forms_part = line.strip().partition(" ")
+    if not rank_id or not forms_part:
+        raise ValueError("нужен id ранга и хотя бы одна форма")
+
+    forms = {
+        FORM_KEYS[key]: value.strip()
+        for key, value in FORM_RE.findall(forms_part)
+        if key in FORM_KEYS
+    }
+    if not forms:
+        raise ValueError("не нашёл форм (и=, р=, д=, т=, мн=)")
+
+    return rank_id.lower(), forms
+
+
+def save_rank_forms(entries: dict[str, dict[str, str]]) -> int:
+    """Записывает формы рангов в базу. Возвращает число рангов."""
     with Session() as session:
-        for line in lines:
-            if not line.strip(): continue
-            try:
-                target_part, forms_part = line.split(' ', maxsplit=1)
-                forms = dict(re.findall(r'(\w+)=([^;]+)', forms_part))
-                rank = session.query(RankName).filter_by(id=target_part.lower()).first()
-                if not rank:
-                    rank = RankName(id=target_part.lower())
-                    session.add(rank)
-                rank.nom, rank.gen, rank.dat, rank.acc, rank.plu = \
-                    forms.get('и'), forms.get('р'), forms.get('д'), forms.get('т'), forms.get('мн')
-            except: continue
+        for rank_id, forms in entries.items():
+            rank = session.get(RankName, rank_id)
+            if rank is None:
+                rank = RankName(id=rank_id)
+                session.add(rank)
+            for field, value in forms.items():
+                setattr(rank, field, value)
         session.commit()
-    await message.reply("🎨 <b>Мастерская тем:</b> Названия рангов обновлены!", parse_mode="HTML")
+    return len(entries)
+
+
+def save_rank_lines(lines: list[str]) -> tuple[int, list[str]]:
+    """Разбирает строки тем и сохраняет. Возвращает (сохранено, ошибки)."""
+    entries: dict[str, dict[str, str]] = {}
+    errors: list[str] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            rank_id, forms = parse_rank_line(line)
+        except ValueError as exc:
+            errors.append(f"«{line.strip()}» — {exc}")
+            continue
+        entries[rank_id] = forms
+    return save_rank_forms(entries), errors
+
+
+def format_theme_result(saved: int, errors: list[str]) -> str:
+    """Текст ответа о результате загрузки тем."""
+    text = f"🎨 <b>Мастерская тем:</b> обновлено строк: {saved}"
+    if errors:
+        bad = "\n".join(html.escape(err) for err in errors)
+        text += f"\n\n⚠️ Не разобрал:\n{bad}"
+    return text
+
+
+@router.message(Command("модераторы_названия", prefix=";", ignore_case=True))
+async def set_rank_names(message: Message) -> None:
+    if not is_owner(message.from_user.id):
+        return
+
+    lines = message.text.splitlines()[1:]
+    saved, errors = save_rank_lines(lines)
+    await message.reply(format_theme_result(saved, errors))
+
+
+@router.message(
+    Command("модераторы_дефолт", prefix=";", ignore_case=True)
+)
+async def load_default_rank_names(message: Message) -> None:
+    if not is_owner(message.from_user.id):
+        return
+
+    entries = {str(level): forms for level, forms in DEFAULT_RANKS.items()}
+    saved = save_rank_forms(entries)
+    await message.reply(
+        f"🎨 <b>Мастерская тем:</b> дефолтные названия установлены: {saved}"
+    )
+
 
 # --- 3. СПИСОК АДМИНОВ (ТОЛЬКО 1-5 РАНГИ) ---
-@router.message(F.text.lower() == "админы")
-async def cmd_show_admins(message: Message):
+
+def rank_name(
+    ranks: dict[str, RankName],
+    rank_id: str,
+    field: str,
+    fallback: str,
+) -> str:
+    """Название из базы или запасной вариант."""
+    rank = ranks.get(rank_id)
+    value = getattr(rank, field, None) if rank else None
+    return value or fallback
+
+
+@router.message(Command("админы", prefix=";", ignore_case=True))
+async def show_admins(message: Message) -> None:
     with Session() as session:
-        # Фильтруем: берем только тех, у кого СТРОГО БОЛЬШЕ 0 звезд
-        admins = session.query(Member).filter(Member.stars > 0).order_by(Member.stars.desc()).all()
-        
-        title_rank = session.query(RankName).filter_by(id="должность").first()
-        title_text = title_rank.plu if title_rank and title_rank.plu else "Администрация"
+        admins = (
+            session.query(Member)
+            .filter(Member.stars > 0)
+            .order_by(Member.stars.desc(), Member.first_name)
+            .all()
+        )
+        ranks = {rank.id: rank for rank in session.query(RankName).all()}
+        title = rank_name(ranks, TITLE_RANK_ID, "plu", "Администрация")
 
-        response = [f"<b>📋 {title_text}:</b>\n"]
-        
-        found_any = False
-        for level in range(5, 0, -1): # Цикл до 1 включительно, 0 пропускаем
+        blocks: list[str] = []
+        for level in range(MAX_STARS, 0, -1):
             level_admins = [a for a in admins if a.stars == level]
-            if level_admins:
-                found_any = True
-                rank_db = session.query(RankName).filter_by(id=str(level)).first()
-                
-                # Если один — ед. число, если много — мн. число
-                if len(level_admins) == 1:
-                    header = rank_db.nom if rank_db and rank_db.nom else DEFAULT_RANKS[level]["nom"]
+            if not level_admins:
+                continue
+
+            field = "nom" if len(level_admins) == 1 else "plu"
+            header = rank_name(
+                ranks, str(level), field, DEFAULT_RANKS[level][field]
+            )
+            blocks.append(f"<b>{header}</b>")
+
+            for admin in level_admins:
+                name = admin.nick or admin.first_name
+                if admin.username:
+                    link = f"https://t.me/{admin.username}"
                 else:
-                    header = rank_db.plu if rank_db and rank_db.plu else DEFAULT_RANKS[level]["plu"]
-                
-                response.append(f"<b>{header}</b>")
-                for admin in level_admins:
-                    name = admin.nick if admin.nick else admin.first_name
-                    link = f"https://t.me/{admin.username}" if admin.username else f"tg://user?id={admin.user_id}"
-                    response.append(f"🏐 {hlink(name, link)}")
-                response.append("")
+                    link = f"tg://user?id={admin.user_id}"
+                blocks.append(f"🏐 {hlink(name, link)}")
+            blocks.append("")
 
-        if not found_any:
-            return await message.answer("📋 В списке администрации пока пусто... (звезды 1-5)")
+    if not blocks:
+        await message.answer("📋 В списке администрации пока пусто...")
+        return
 
-        await message.answer("\n".join(response), parse_mode="HTML", disable_web_page_preview=True)
+    await message.answer(f"<b>📋 {title}:</b>\n\n" + "\n".join(blocks))
