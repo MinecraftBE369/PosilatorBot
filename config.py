@@ -22,8 +22,9 @@ OWNER_IDS = _parse_ids("OWNER_IDS")
 # Один ID чата
 ALLOWED_CHAT_ID = int(os.getenv("ALLOWED_CHAT_ID", 0))
 
-tone_mode = "lite"
-wilk_mode = "off"
+# нигде не используются, tone_mode из конфига нигде не используется, а для wilk_mode добавить логику
+# tone_mode = "lite"
+# wilk_mode = "off"
 
 # === РЕЖИМ РАБОТЫ БОТА ===
 # Буква в конце означает: M - main.py, U - user.py

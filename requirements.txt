@@ -4,3 +4,4 @@ sqlalchemy
 dotenv
 google-genai
 aiohttp_socks
+apscheduler>=3.10,<4
