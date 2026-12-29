@@ -4,6 +4,7 @@ from .hello import router as hr
 from .file_id import router as fr
 from .ai.handlers import router as ahr
 from .user import router as ur
+from .ranks import router as rr
 from .ban import router as br
 from .mute import router as mr
 from .misc import router as mir
@@ -23,6 +24,7 @@ router.include_router(mr)
 router.include_router(mir)
 router.include_routers(far, fdr, fir, fmr)
 router.include_router(mor)
+router.include_router(rr)
 
 # всегда последним
 router.include_router(ur)
