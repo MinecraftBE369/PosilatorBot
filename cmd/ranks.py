@@ -1,21 +1,22 @@
-"""Звёзды, ранги и список администрации."""
+"""Звёзды, ранги и список администрации (звёзды — по чатам)."""
 
 from __future__ import annotations
 
 import html
 import re
 
-from aiogram import Router
+from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 from aiogram.utils.markdown import hlink
 from sqlalchemy import func
 
-from data.database import Member, RankName, Session
+from data.database import ChatMember, Member, RankName, Session
 from utils.permissions import (
-    can_manage_ranks,
-    can_manage_target,
-    is_owner,
+    OWNER_STARS,
+    ensure_access,
+    get_chat_owner_id,
+    get_effective_stars,
 )
 
 router = Router()
@@ -92,30 +93,67 @@ def calc_stars(action: str, current: int, value: int | None) -> int | None:
     return max(MIN_STARS, min(MAX_STARS, current + delta))
 
 
+def get_or_create_chat_row(session, chat_id: int, user_id: int) -> ChatMember:
+    """Запись участника в чате. Создаёт её, если её ещё нет."""
+    row = (
+        session.query(ChatMember)
+        .filter_by(chat_id=chat_id, user_id=user_id)
+        .first()
+    )
+    if row is None:
+        row = ChatMember(chat_id=chat_id, user_id=user_id, stars=0)
+        session.add(row)
+    return row
+
+
+async def check_target_rank(
+    bot: Bot,
+    chat_id: int,
+    actor_id: int,
+    target_id: int,
+    session,
+) -> str | None:
+    """Проверяет, можно ли менять звёзды цели. Возвращает текст отказа."""
+    owner_id = await get_chat_owner_id(bot, chat_id)
+
+    if target_id == owner_id:
+        return "Владельца чата менять нельзя."
+
+    if actor_id == owner_id:
+        return None
+
+    actor_stars = await get_effective_stars(session, bot, chat_id, actor_id)
+    target_stars = await get_effective_stars(session, bot, chat_id, target_id)
+    if actor_stars <= target_stars:
+        return "Этот участник тебе не по рангу."
+    return None
+
+
 @router.message(Command(*STAR_ACTIONS, prefix=";", ignore_case=True))
 async def manage_stars(message: Message, command: CommandObject) -> None:
-    actor_id = message.from_user.id
     action = command.command.lower()
+    if not await ensure_access(message, action):
+        return
+
+    actor_id = message.from_user.id
+    chat_id = message.chat.id
     tokens = (command.args or "").split()
 
     with Session() as session:
-        if not can_manage_ranks(session, actor_id):
-            await message.reply(
-                "У тебя маловато звёзд для управления правами! ⭐"
-            )
-            return
-
         target_id, value, error = find_target(session, message, tokens)
         if error:
             await message.reply(error)
             return
 
-        if target_id == actor_id and not is_owner(actor_id):
+        if target_id == actor_id:
             await message.reply("Себе звёзды менять нельзя.")
             return
 
-        if not can_manage_target(session, actor_id, target_id):
-            await message.reply("Этот участник тебе не по рангу.")
+        denial = await check_target_rank(
+            message.bot, chat_id, actor_id, target_id, session
+        )
+        if denial:
+            await message.reply(denial)
             return
 
         target = session.query(Member).filter_by(user_id=target_id).first()
@@ -123,7 +161,8 @@ async def manage_stars(message: Message, command: CommandObject) -> None:
             await message.reply("Пользователь не найден.")
             return
 
-        new_stars = calc_stars(action, target.stars, value)
+        row = get_or_create_chat_row(session, chat_id, target_id)
+        new_stars = calc_stars(action, row.stars, value)
         if new_stars is None:
             await message.reply(
                 f"Укажи число от {MIN_STARS} до {MAX_STARS}, "
@@ -131,7 +170,7 @@ async def manage_stars(message: Message, command: CommandObject) -> None:
             )
             return
 
-        target.stars = new_stars
+        row.stars = new_stars
         session.commit()
         name = target.nick or target.first_name
 
@@ -203,7 +242,7 @@ def format_theme_result(saved: int, errors: list[str]) -> str:
 
 @router.message(Command("модераторы", prefix=";", ignore_case=True))
 async def set_rank_names(message: Message) -> None:
-    if not is_owner(message.from_user.id):
+    if not await ensure_access(message, "модераторы"):
         return
 
     lines = message.text.splitlines()[1:]
@@ -215,7 +254,7 @@ async def set_rank_names(message: Message) -> None:
     Command("модераторы_дефолт", prefix=";", ignore_case=True)
 )
 async def load_default_rank_names(message: Message) -> None:
-    if not is_owner(message.from_user.id):
+    if not await ensure_access(message, "модераторы_дефолт"):
         return
 
     entries = {str(level): forms for level, forms in DEFAULT_RANKS.items()}
@@ -225,7 +264,7 @@ async def load_default_rank_names(message: Message) -> None:
     )
 
 
-# --- 3. СПИСОК АДМИНОВ (ТОЛЬКО 1-5 РАНГИ) ---
+# --- 3. СПИСОК АДМИНОВ (ТОЛЬКО 1-5 РАНГИ, ТЕКУЩИЙ ЧАТ) ---
 
 def rank_name(
     ranks: dict[str, RankName],
@@ -241,19 +280,41 @@ def rank_name(
 
 @router.message(Command("админы", prefix=";", ignore_case=True))
 async def show_admins(message: Message) -> None:
+    if not await ensure_access(message, "админы"):
+        return
+
+    chat_id = message.chat.id
+    owner_id = await get_chat_owner_id(message.bot, chat_id)
+
     with Session() as session:
-        admins = (
-            session.query(Member)
-            .filter(Member.stars > 0)
-            .order_by(Member.stars.desc(), Member.first_name)
+        stars_by_user = {
+            row.user_id: row.stars
+            for row in session.query(ChatMember)
+            .filter(ChatMember.chat_id == chat_id, ChatMember.stars > 0)
             .all()
-        )
+        }
+        if owner_id is not None:
+            stars_by_user[owner_id] = OWNER_STARS
+
+        profiles = {
+            m.user_id: m
+            for m in session.query(Member)
+            .filter(Member.user_id.in_(list(stars_by_user)))
+            .all()
+        }
         ranks = {rank.id: rank for rank in session.query(RankName).all()}
         title = rank_name(ranks, TITLE_RANK_ID, "plu", "Администрация")
 
+        admins = [
+            (profiles[uid], stars)
+            for uid, stars in stars_by_user.items()
+            if uid in profiles and stars > 0
+        ]
+        admins.sort(key=lambda pair: (-pair[1], pair[0].first_name))
+
         blocks: list[str] = []
         for level in range(MAX_STARS, 0, -1):
-            level_admins = [a for a in admins if a.stars == level]
+            level_admins = [m for m, stars in admins if stars == level]
             if not level_admins:
                 continue
 

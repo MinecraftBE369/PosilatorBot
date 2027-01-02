@@ -6,7 +6,7 @@ from data.database import Session, Member
 from sqlalchemy import func
 from aiogram.utils.markdown import hlink
 
-from config import OWNER_IDS
+from utils.permissions import ensure_access, get_chat_owner_id
 from functions import parse_time, get_user_link
 
 router = Router()
@@ -14,14 +14,11 @@ router = Router()
 # --- КОМАНДА: БАН ---
 @router.message(F.text.lower().startswith("p!бан"))
 async def cmd_ban(message: Message):
-    sender_id = message.from_user.id
-    with Session() as session:
-        admin = session.query(Member).filter_by(user_id=sender_id).first()
-        is_owner = sender_id in OWNER_IDS
-        
-        if not is_owner and (not admin or admin.stars <= 0):
-            return await message.reply("У тебя нет прав, чтобы банить! ⭐")
+    if not await ensure_access(message, "бан"):
+        return
 
+    owner_id = await get_chat_owner_id(message.bot, message.chat.id)
+    with Session() as session:
         parts = message.text.split()
         target_id = None
         duration = None  # None означает перманентный бан
@@ -49,8 +46,8 @@ async def cmd_ban(message: Message):
                         duration = parsed
                         break
 
-        if target_id in OWNER_IDS:
-            return await message.reply("Админов банить нельзя. 🗿")
+        if target_id == owner_id:
+            return await message.reply("Владельца чата банить нельзя. 🗿")
 
         victim = session.query(Member).filter_by(user_id=target_id).first()
         victim_link = get_user_link(victim) if victim else f"ID: {target_id}"
@@ -74,14 +71,10 @@ async def cmd_ban(message: Message):
 # --- КОМАНДА: РАЗБАН ---
 @router.message(F.text.lower().startswith("p!разбан"))
 async def cmd_unban(message: Message):
-    sender_id = message.from_user.id
-    with Session() as session:
-        admin = session.query(Member).filter_by(user_id=sender_id).first()
-        is_owner = sender_id in OWNER_IDS
-        
-        if not is_owner and (not admin or admin.stars <= 0):
-            return await message.reply("У тебя нет прав для разбана! ⭐")
+    if not await ensure_access(message, "разбан"):
+        return
 
+    with Session() as session:
         target_id = None
         if message.reply_to_message:
             target_id = message.reply_to_message.from_user.id

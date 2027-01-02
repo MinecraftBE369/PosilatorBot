@@ -5,6 +5,8 @@ from .file_id import router as fr
 from .ai.handlers import router as ahr
 from .user import router as ur
 from .ranks import router as rr
+from .access import router as acr
+from .chat_setup import router as csr
 from .ban import router as br
 from .mute import router as mr
 from .misc import router as mir
@@ -25,6 +27,8 @@ router.include_router(mir)
 router.include_routers(far, fdr, fir, fmr)
 router.include_router(mor)
 router.include_router(rr)
+router.include_router(acr)
+router.include_router(csr)
 
 # всегда последним
 router.include_router(ur)

@@ -6,7 +6,7 @@ from data.database import Session, Member
 from sqlalchemy import func
 from aiogram.utils.markdown import hlink
 
-from config import OWNER_IDS
+from utils.permissions import ensure_access, get_chat_owner_id
 from functions import parse_time, get_user_link
 
 router = Router()
@@ -14,13 +14,11 @@ router = Router()
 # --- КОМАНДА: МУТ ---
 @router.message(F.text.lower().startswith("p!мут"))
 async def cmd_mute(message: Message):
-    sender_id = message.from_user.id
-    with Session() as session:
-        admin = session.query(Member).filter_by(user_id=sender_id).first()
-        is_owner = sender_id in OWNER_IDS
-        if not is_owner and (not admin or admin.stars <= 0):
-            return await message.reply("У тебя нет прав, чтобы закрывать рты! ⭐")
+    if not await ensure_access(message, "мут"):
+        return
 
+    owner_id = await get_chat_owner_id(message.bot, message.chat.id)
+    with Session() as session:
         parts = message.text.split()
         target_id = None
         duration = timedelta(hours=1)
@@ -44,8 +42,8 @@ async def cmd_mute(message: Message):
                     parsed = parse_time(p)
                     if parsed: duration = parsed; break
 
-        if target_id in OWNER_IDS:
-            return await message.reply("Админов мутить нельзя. 🗿")
+        if target_id == owner_id:
+            return await message.reply("Владельца чата мутить нельзя. 🗿")
 
         # Получаем данные жертвы для сообщения
         victim = session.query(Member).filter_by(user_id=target_id).first()
@@ -67,13 +65,10 @@ async def cmd_mute(message: Message):
 # --- КОМАНДА: РАЗМУТ ---
 @router.message(F.text.lower().startswith("p!размут"))
 async def cmd_unmute(message: Message):
-    sender_id = message.from_user.id
-    with Session() as session:
-        admin = session.query(Member).filter_by(user_id=sender_id).first()
-        is_owner = sender_id in OWNER_IDS
-        if not is_owner and (not admin or admin.stars <= 0):
-            return await message.reply("У тебя нет прав для размута! ⭐")
+    if not await ensure_access(message, "размут"):
+        return
 
+    with Session() as session:
         target_id = None
         if message.reply_to_message:
             target_id = message.reply_to_message.from_user.id

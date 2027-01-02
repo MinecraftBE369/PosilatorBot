@@ -3,6 +3,8 @@ from aiogram.types import Message
 from data.database import Member, Session
 from sqlalchemy import func
 
+from utils.permissions import ensure_access
+
 router = Router()
 
 @router.message(F.text.lower().contains("ник"))
@@ -43,6 +45,9 @@ async def cmd_nick(message: Message):
     # --- 2. ПРОСМОТР НИКА (Ник @юз / Ник на реплей) ---
     # Проверяем, что команда начинается именно со слова "ник"
     if text.startswith("ник"):
+        if not await ensure_access(message, "ник"):
+            return
+
         target_user = None
         
         with Session() as session:

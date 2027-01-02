@@ -4,20 +4,12 @@ from dotenv import load_dotenv
 # Загружаем переменные из .env
 load_dotenv()
 
-# Списки ID (через запятую в .env)
-def _parse_ids(env_var: str) -> list[int]:
-    ids_str = os.getenv(env_var, "")
-    return [int(x.strip()) for x in ids_str.split(",") if x.strip().lstrip("-").isdigit()]
-
 # Получаем токен. Если его нет в файле — будет None
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 GEMINI_KEY = os.getenv("GEMINI_KEY")
 
 CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID")
 CLOUDFLARE_API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN")
-
-# id перманетных админов
-OWNER_IDS = _parse_ids("OWNER_IDS")
 
 # Один ID чата
 ALLOWED_CHAT_ID = int(os.getenv("ALLOWED_CHAT_ID", 0))

@@ -1,6 +1,9 @@
 # !!! СДЕЛАТЬ ПО НОРМАЛЬНОМУ !!!
 
-from sqlalchemy import create_engine, Column, Integer, BigInteger, String, Text, DateTime, Boolean, ForeignKey
+from sqlalchemy import (
+    create_engine, Column, Integer, BigInteger, String, Text, DateTime, Boolean,
+    ForeignKey, UniqueConstraint, inspect, text,
+)
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from datetime import datetime
 
@@ -20,7 +23,6 @@ class Member(Base):
     first_name = Column(String, nullable=False)
     last_name = Column(String, nullable=True)
     first_seen = Column(DateTime, default=datetime.utcnow)
-    stars = Column(Integer, default=0)
     chat_stats = relationship("ChatMember", back_populates="user")
     ideas = relationship("UserIdea", back_populates="author")
     nick = Column(String, nullable=True)
@@ -43,10 +45,22 @@ class ChatMember(Base):
     # Локальные настройки чата
     tone_mode = Column(String, default="lite") # lite/hard/ultra_hard
     wilk_subscription = Column(Boolean, default=False) # Тот самый "sub на Вилку"
+    # Звёзды участника в этом чате (0-5)
+    stars = Column(Integer, default=0)
     user = relationship("Member", back_populates="chat_stats")
     is_active = Column(Boolean, default=True)
     
 # Хранилище Идей и Цитат
+# Права команд в конкретном чате (дефолты берутся из config_commands.py)
+class ChatCommand(Base):
+    __tablename__ = "chat_commands"
+    __table_args__ = (UniqueConstraint("chat_id", "command_id"),)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    chat_id = Column(BigInteger, nullable=False, index=True)
+    command_id = Column(Integer, nullable=False)
+    min_stars = Column(Integer, nullable=False, default=0)
+    enabled = Column(Boolean, nullable=False, default=True)
+
 class UserIdea(Base):
     __tablename__ = "user_ideas"
     id = Column(Integer, primary_key=True)
@@ -72,8 +86,32 @@ class RankName(Base):
     acc = Column(String)  # творительный (т) - по классике ТГ ботов
     plu = Column(String)  # множественное (мн)
 
+def migrate_stars_to_chats() -> None:
+    """Переносит звёзды из members.stars в chat_members.stars.
+
+    Выполняется один раз: если колонка уже есть, ничего не делает.
+    """
+    inspector = inspect(engine)
+    chat_columns = {col["name"] for col in inspector.get_columns("chat_members")}
+    if "stars" in chat_columns:
+        return
+
+    member_columns = {col["name"] for col in inspector.get_columns("members")}
+    with engine.begin() as conn:
+        conn.execute(text(
+            "ALTER TABLE chat_members ADD COLUMN stars INTEGER DEFAULT 0"
+        ))
+        if "stars" in member_columns:
+            conn.execute(text(
+                "UPDATE chat_members SET stars = COALESCE("
+                "(SELECT m.stars FROM members m "
+                "WHERE m.user_id = chat_members.user_id), 0)"
+            ))
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
+    migrate_stars_to_chats()
 
 # Функция для получения сессии (используется в хендлерах)
 def get_session():

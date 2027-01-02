@@ -4,22 +4,7 @@ from datetime import timedelta
 from aiogram.types import Message
 from sqlalchemy import func
 
-from config import OWNER_IDS
 from data.database import Session, Member
-
-
-def is_admin(user_id: int) -> bool:
-    """
-    Проверяет, имеет ли пользователь права администратора.
-    Админом считается либо владелец (из OWNER_IDS),
-    либо пользователь со stars > 0 в базе.
-    """
-    if user_id in OWNER_IDS:
-        return True
-
-    with Session() as session:
-        admin = session.query(Member).filter_by(user_id=user_id).first()
-        return bool(admin and admin.stars > 0)
 
 
 def parse_time(time_str: str) -> timedelta | None:
